@@ -3,7 +3,7 @@ import Sidebar from './components/Sidebar';
 import StatGrid from './components/StatGrid';
 import MemberModal from './components/MemberModal';
 import Login from './components/Login';
-import { supabase } from './subabaseclient';
+import { supabase } from './supabaseclient';
 import './index.css';
 
 const App = () => {

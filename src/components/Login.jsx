@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { supabase } from '../subabaseclient';
+import { supabase } from '../supabaseclient';
 
 const Login = () => {
     // modes: 'login', 'signup', 'forgot', 'otp'
