@@ -597,3 +597,36 @@ input:focus, select:focus {
 ::-webkit-scrollbar-thumb:hover {
     background: var(--text-dim);
 }
+
+/* Auth / Login */
+.login-container {
+    display: flex;
+    min-height: 100vh;
+    width: 100%;
+    align-items: center;
+    justify-content: center;
+    background: radial-gradient(circle at top right, rgba(99, 102, 241, 0.15), transparent 600px), var(--bg-dark);
+    padding: 1rem;
+}
+
+.login-box {
+    width: 100%;
+    max-width: 440px;
+    background-color: var(--surface-dark);
+    border-radius: 24px;
+    border: 1px solid var(--glass-border);
+    padding: 3rem 2.5rem;
+    box-shadow: 0 20px 40px rgba(0,0,0,0.5);
+    position: relative;
+    overflow: hidden;
+}
+
+.login-box::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 4px;
+    background: linear-gradient(90deg, var(--primary), var(--secondary));
+}

@@ -2,64 +2,116 @@ import React, { useState, useEffect } from 'react';
 import Sidebar from './components/Sidebar';
 import StatGrid from './components/StatGrid';
 import MemberModal from './components/MemberModal';
+import Login from './components/Login';
+import { supabase } from './subabaseclient';
 import './index.css';
 
 const App = () => {
-    // Initial State with expanded fields
-    const [members, setMembers] = useState(() => {
-        const saved = localStorage.getItem('gymMembers');
-        
-        return saved ? JSON.parse(saved) : [
-            { 
-                id: 1, 
-                name: 'Alex Rivera', 
-                phone: '555-0123', 
-                email: 'alex@example.com',
-                plan_name: 'Quarterly', 
-                start_date: '2024-01-15', 
-                end_date: '2024-04-15', 
-                last_payment_date: '2024-01-15', 
-                next_due_date: '2024-04-15', 
-                status: 'active' 
-            },
-            { 
-                id: 2, 
-                name: 'Sarah Chen', 
-                phone: '555-0124', 
-                email: 'sarah@example.com',
-                plan_name: 'Monthly', 
-                start_date: '2024-02-10', 
-                end_date: '2024-03-10', 
-                last_payment_date: '2024-02-10', 
-                next_due_date: '2024-03-10', 
-                status: 'Inactive' 
-            }
-        ];
-    });
-
+    const [session, setSession] = useState(null);
+    const [loadingAuth, setLoadingAuth] = useState(true);
+    
+    const [members, setMembers] = useState([]);
     const [searchTerm, setSearchTerm] = useState('');
     const [statusFilter, setStatusFilter] = useState('all');
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [editingMember, setEditingMember] = useState(null);
 
     useEffect(() => {
-        localStorage.setItem('gymMembers', JSON.stringify(members));
-    }, [members]);
+        // Check active session on initial load
+        supabase.auth.getSession().then(({ data: { session } }) => {
+            setSession(session);
+            setLoadingAuth(false);
+        });
 
-    const handleSaveMember = (formData) => {
-        if (editingMember) {
-            setMembers(members.map(m => m.id === editingMember.id ? { ...formData, id: editingMember.id } : m));
+        // Listen for auth changes (login, logout, etc)
+        const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+            setSession(session);
+        });
+
+        return () => subscription.unsubscribe();
+    }, []);
+
+    const fetchMembers = async () => {
+        const { data, error } = await supabase
+            .from('members')
+            .select('*')
+            .order('created_at', { ascending: false });
+            
+        if (error) {
+            console.error('Error fetching members:', error);
         } else {
-            const newMember = { ...formData, id: Date.now() };
-            setMembers([newMember, ...members]);
+            setMembers(data || []);
+        }
+    };
+
+    // Keep data fresh whenever the session exists
+    useEffect(() => {
+        if (session) {
+            fetchMembers();
+        }
+    }, [session]);
+
+    const handleSaveMember = async (formData) => {
+        if (editingMember) {
+            // Update
+            const { error } = await supabase
+                .from('members')
+                .update({
+                    name: formData.name,
+                    email: formData.email,
+                    phone: formData.phone,
+                    plan_name: formData.plan_name,
+                    start_date: formData.start_date,
+                    end_date: formData.end_date,
+                    last_payment_date: formData.last_payment_date,
+                    next_due_date: formData.next_due_date,
+                    status: formData.status
+                })
+                .eq('id', editingMember.id);
+                
+            if (error) {
+                alert('Error updating member: ' + error.message);
+            } else {
+                fetchMembers();
+            }
+        } else {
+            // Insert
+            const { error } = await supabase
+                .from('members')
+                .insert([{
+                    name: formData.name,
+                    email: formData.email,
+                    phone: formData.phone,
+                    plan_name: formData.plan_name,
+                    start_date: formData.start_date,
+                    end_date: formData.end_date,
+                    last_payment_date: formData.last_payment_date,
+                    next_due_date: formData.next_due_date,
+                    status: formData.status
+                }]);
+                
+            if (error) {
+                alert('Error adding member: ' + error.message);
+            } else {
+                fetchMembers();
+            }
         }
         setIsModalOpen(false);
         setEditingMember(null);
     };
 
-    const handleDeleteMember = (id) => {
+    const handleDeleteMember = async (id) => {
         if (window.confirm('Are you sure you want to remove this member?')) {
-            setMembers(members.filter(m => m.id !== id));
+            const { error } = await supabase
+                .from('members')
+                .delete()
+                .eq('id', id);
+                
+            if (error) {
+                alert('Error deleting member: ' + error.message);
+            } else {
+                fetchMembers();
+            }
         }
     };
 
@@ -68,17 +120,33 @@ const App = () => {
         setIsModalOpen(true);
     };
 
+    const handleLogout = async () => {
+        await supabase.auth.signOut();
+    };
+
     const filteredMembers = members.filter(m => {
-        const matchesSearch = m.name.toLowerCase().includes(searchTerm.toLowerCase()) || 
+        const matchesSearch = m.name?.toLowerCase().includes(searchTerm.toLowerCase()) || 
                               m.phone?.includes(searchTerm) ||
                               m.email?.toLowerCase().includes(searchTerm.toLowerCase());
         const matchesStatus = statusFilter === 'all' || m.status === statusFilter;
         return matchesSearch && matchesStatus;
     });
 
+    if (loadingAuth) {
+        return (
+            <div style={{display: 'flex', height: '100vh', justifyContent: 'center', alignItems: 'center', backgroundColor: 'var(--bg-dark)', color: 'var(--primary)'}}>
+                <h2><i className="fas fa-spinner fa-spin"></i> Loading...</h2>
+            </div>
+        );
+    }
+
+    if (!session) {
+        return <Login />;
+    }
+
     return (
         <div className="app-container">
-            <Sidebar />
+            <Sidebar onLogout={handleLogout} />
             
             <main className="main-content">
                 <header className="top-bar">
@@ -135,7 +203,7 @@ const App = () => {
                                         </td>
                                         <td>
                                             <div className="user-profile">
-                                                <img src={`https://ui-avatars.com/api/?name=${encodeURIComponent(member.name)}&background=1f1f23&color=6366f1`} alt={member.name} />
+                                                <img src={`${import.meta.env.VITE_AVATAR_API_URL}?name=${encodeURIComponent(member.name)}&background=1f1f23&color=6366f1`} alt={member.name} />
                                                 <div className="user-info">
                                                     <span className="user-name">{member.name}</span>
                                                     <span className="user-role">{member.email}</span>
@@ -146,7 +214,9 @@ const App = () => {
                                         <td>
                                             <div className="membership-info">
                                                 <span className="plan-tag">{member.plan_name}</span>
-                                                <div className="user-role" style={{marginTop: '4px'}}>User ID: #{member.id}</div>
+                                                <div className="user-role" style={{marginTop: '4px'}}>
+                                                    User ID: #{member.id.substring(0, 8)} 
+                                                </div>
                                             </div>
                                         </td>
                                         <td>
@@ -172,7 +242,7 @@ const App = () => {
 
                     {filteredMembers.length === 0 && (
                         <div className="no-results">
-                            <i className="fas fa-search"></i>
+                            <i className="fas fa-users" style={{fontSize: '3rem', opacity: 0.2, marginBottom: '1rem', display: 'block'}}></i>
                             <p>No members found.</p>
                         </div>
                     )}
